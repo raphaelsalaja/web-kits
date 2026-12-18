@@ -102,16 +102,10 @@ export function playSequence(
   if (!options?.loop) {
     const scheduled = new Set<number>();
     const handles: VoiceHandle[] = [];
+    const base = ctx.currentTime;
 
     const tick = () => {
-      const h = scheduleOnce(
-        ctx,
-        steps,
-        times,
-        opts,
-        ctx.currentTime,
-        scheduled,
-      );
+      const h = scheduleOnce(ctx, steps, times, opts, base, scheduled);
       handles.push(...h);
       if (scheduled.size < steps.length) {
         timerId = setTimeout(tick, LOOKAHEAD_MS);

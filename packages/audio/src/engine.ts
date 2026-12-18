@@ -586,8 +586,8 @@ export function render(
     ? 1 + (Math.random() * 2 - 1) * jitter.playbackRate
     : 1;
 
-  const allDisposers: (() => void)[] = [chain.dispose];
   const allSourceNodes: AudioScheduledSourceNode[] = [];
+  let endedSources = 0;
   const allEnvNodes: GainNode[] = [];
 
   for (const layer of layers) {
@@ -625,13 +625,19 @@ export function render(
 
     const filterResults: FilterResult[] = [];
     if (layer.filter) {
-      const builtFilters = buildFilters(ctx, layer.filter, layerStart);
-      for (const f of builtFilters) {
+      const filterDefs = Array.isArray(layer.filter)
+        ? layer.filter
+        : [layer.filter];
+      const builtFilters = buildFilters(ctx, filterDefs, layerStart);
+      for (const [i, f] of builtFilters.entries()) {
         tail.connect(f.node);
         tail = f.node;
         filterResults.push(f);
-        if (velocity < 1 && f.frequencyParam) {
-          const baseFreq = f.frequencyParam.value;
+        const def = filterDefs[i];
+        if (velocity < 1 && f.frequencyParam && def.type !== "iir") {
+          // Read the configured cutoff: the param's .value is still its
+          // default (350 Hz) because the scheduled value hasn't rendered yet.
+          const baseFreq = def.frequency;
           f.frequencyParam.setValueAtTime(
             baseFreq * (0.5 + 0.5 * velocity),
             layerStart,
@@ -700,10 +706,10 @@ export function render(
           } catch (_) {}
         }
         for (const d of layerDisposers) d();
+        endedSources++;
+        if (endedSources === allSourceNodes.length) chain.dispose();
       };
     }
-
-    allDisposers.push(...layerDisposers);
   }
 
   return {
